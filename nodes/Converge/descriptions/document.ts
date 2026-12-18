@@ -1,0 +1,160 @@
+import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
+
+import {
+	binaryProperty,
+	documentLocator,
+	paging,
+	projectLocator,
+	show,
+	text,
+	versionNumber,
+} from './common';
+
+const statuses: INodePropertyOptions[] = [
+	{ name: 'Archived', value: 'Archived' },
+	{ name: 'Published', value: 'Published' },
+	{ name: 'Shared', value: 'Shared' },
+	{ name: 'WIP', value: 'WIP' },
+];
+
+export const documentProperties: INodeProperties[] = [
+	{
+		displayName: 'Operation',
+		name: 'operation',
+		type: 'options',
+		noDataExpression: true,
+		displayOptions: show('document'),
+		options: [
+			{ name: 'Download', value: 'download', action: 'Download a document' },
+			{ name: 'Get', value: 'get', action: 'Get a document' },
+			{ name: 'Get History', value: 'getHistory', action: 'Get the audit trail of a document' },
+			{ name: 'Get Many', value: 'getAll', action: 'Get many documents' },
+			{ name: 'Get Versions', value: 'getVersions', action: 'Get the versions of a document' },
+			{ name: 'Move', value: 'move', action: 'Move a document to another status' },
+			{ name: 'Set Gate', value: 'setGate', action: 'Review approve or verify a document' },
+			{ name: 'Set Suitability', value: 'setSuitability', action: 'Set the suitability code' },
+			{ name: 'Upload', value: 'upload', action: 'Upload a document' },
+			{ name: 'Upload Version', value: 'uploadVersion', action: 'Upload a new version' },
+		],
+		default: 'getAll',
+	},
+	projectLocator(show('document')),
+	documentLocator(
+		show('document', [
+			'download',
+			'get',
+			'getHistory',
+			'getVersions',
+			'move',
+			'setGate',
+			'setSuitability',
+			'uploadVersion',
+		]),
+	),
+	...paging('document', ['getAll', 'getHistory', 'getVersions']),
+	{
+		displayName: 'Filters',
+		name: 'filters',
+		type: 'collection',
+		placeholder: 'Add Filter',
+		default: {},
+		displayOptions: show('document', ['getAll']),
+		options: [
+			{ displayName: 'File Name Contains', name: 'q', type: 'string', default: '' },
+			{ displayName: 'Status', name: 'status', type: 'options', options: statuses, default: 'WIP' },
+		],
+	},
+	versionNumber(show('document', ['download'])),
+	text('Put Output File in Field', 'outputField', show('document', ['download']), {
+		default: 'data',
+	}),
+	binaryProperty(show('document', ['upload', 'uploadVersion'])),
+	{
+		displayName: 'File Name',
+		name: 'fileName',
+		type: 'string',
+		default: '',
+		description: 'Leave empty to keep the name of the input file',
+		displayOptions: show('document', ['upload', 'uploadVersion']),
+	},
+	{
+		displayName: 'Add Version if Name Exists',
+		name: 'addVersion',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether a file with the same name in the project gets a new version instead of failing',
+		displayOptions: show('document', ['upload']),
+	},
+	{
+		displayName: 'Move To',
+		name: 'status',
+		type: 'options',
+		options: statuses,
+		default: 'Shared',
+		displayOptions: show('document', ['move']),
+	},
+	{
+		displayName: 'Options',
+		name: 'moveOptions',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		displayOptions: show('document', ['move']),
+		options: [
+			{ displayName: 'Reason', name: 'reason', type: 'string', default: '' },
+			{
+				displayName: 'Released Version',
+				name: 'release',
+				type: 'options',
+				description: 'Only for a move back to WIP: what happens to the released version',
+				options: [
+					{ name: 'Keep Serving It', value: 'keep' },
+					{ name: 'Withdraw It', value: 'withdraw' },
+				],
+				default: 'keep',
+			},
+		],
+	},
+	{
+		displayName: 'Gate',
+		name: 'gate',
+		type: 'options',
+		options: [
+			{ name: 'Approve', value: 'approve' },
+			{ name: 'Review', value: 'review' },
+			{ name: 'Verify', value: 'verify' },
+		],
+		default: 'review',
+		displayOptions: show('document', ['setGate']),
+	},
+	{
+		displayName: 'Withdraw',
+		name: 'withdraw',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to take the sign-off back instead of giving it',
+		displayOptions: show('document', ['setGate']),
+	},
+	{
+		displayName: 'Signed-Off Version',
+		name: 'gateVersion',
+		type: 'number',
+		typeOptions: { minValue: 1 },
+		default: 1,
+		required: true,
+		description: 'The version you have checked. Converge refuses if it is no longer the current one.',
+		displayOptions: { show: { resource: ['document'], operation: ['setGate'], withdraw: [false] } },
+	},
+	{
+		displayName: 'Suitability Code Name or ID',
+		name: 'code',
+		type: 'options',
+		typeOptions: { loadOptionsMethod: 'getSuitabilityCodes' },
+		default: '',
+		required: true,
+		description:
+			'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+		displayOptions: show('document', ['setSuitability']),
+	},
+];
