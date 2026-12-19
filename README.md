@@ -53,8 +53,8 @@ The node can also be used as a tool by an n8n AI Agent. Some operations change p
 ## Converge Trigger
 
 Starts as soon as Converge reports a change: documents (new, new version, status, sign-off), models
-that finished processing, issues created or updated, and new notifications. A new comment counts as
-an issue update.
+that finished processing, issues created or updated, new notifications, new models and new projects.
+A new comment counts as an issue update.
 
 Publishing the workflow registers a webhook in Converge, and unpublishing removes it. Converge has
 to be able to reach your n8n webhook address, and only a server admin may use an address in a
@@ -62,6 +62,10 @@ private network. Each call is signed, and the node checks the signature.
 
 **Drawing Changed** is the document event limited to generated drawings, by default only their
 PDFs. Deleted files are not reported.
+
+**New Model** fires once when an IFC file is added to the project, not for its later versions.
+**New Project** needs no project: it fires when you are given a role on one, whether you created it
+or somebody added you.
 
 ## Drawings
 

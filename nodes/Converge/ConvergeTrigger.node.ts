@@ -22,12 +22,14 @@ const SERVER_EVENT: Record<string, string> = {
 	issueChanged: 'issue',
 	modelReady: 'model_ready',
 	notification: 'notification',
+	newModel: 'model',
+	newProject: 'project',
 };
 
 function subscription(ctx: IHookFunctions) {
 	const event = SERVER_EVENT[ctx.getNodeParameter('event') as string];
 	const project =
-		event === 'notification'
+		event === 'notification' || event === 'project'
 			? null
 			: String(ctx.getNodeParameter('projectId', '', { extractValue: true }));
 	if (project === '') throw new NodeOperationError(ctx.getNode(), 'Choose a project');
@@ -65,6 +67,10 @@ async function itemFor(
 		});
 		return (response.items as IDataObject[]).find((row) => String(row.id) === id);
 	}
+	if (event === 'newProject') {
+		const projects = (await convergeRequest(ctx, 'GET', '/api/v1/projects')) as IDataObject[];
+		return projects.find((row) => row.project_id === id);
+	}
 	const project = encodeURIComponent(String(body.projectId));
 	if (event === 'issueChanged') {
 		const topic = (await convergeRequest(
@@ -81,7 +87,9 @@ async function itemFor(
 	)) as IDataObject[];
 	const row = rows.find((r) => r.container_id === id);
 	if (!row) return undefined;
-	if (event === 'modelReady') return row.doc_type === 'ifc' ? row : undefined;
+	if (event === 'modelReady' || event === 'newModel') {
+		return row.doc_type === 'ifc' ? row : undefined;
+	}
 	if (
 		event === 'drawingChanged' &&
 		!drawingsOf([row], ctx.getNodeParameter('pdfOnly', true) as boolean).length
@@ -122,11 +130,13 @@ export class ConvergeTrigger implements INodeType {
 					{ name: 'Drawing Changed', value: 'drawingChanged' },
 					{ name: 'Issue Created or Updated', value: 'issueChanged' },
 					{ name: 'Model Ready', value: 'modelReady' },
+					{ name: 'New Model', value: 'newModel' },
 					{ name: 'New Notification', value: 'notification' },
+					{ name: 'New Project', value: 'newProject' },
 				],
 				default: 'documentChanged',
 			},
-			locator('Project', 'projectId', 'searchProjects', { hide: { event: ['notification'] } }),
+			locator('Project', 'projectId', 'searchProjects', { hide: { event: ['notification', 'newProject'] } }),
 			{
 				displayName: 'Changes',
 				name: 'changes',

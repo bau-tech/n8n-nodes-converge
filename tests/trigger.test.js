@@ -50,6 +50,17 @@ test('notifications are registered without a project', async () => {
 	assert.equal(hooks()[0].project_id, null);
 });
 
+test('new project is registered without a project, new model with one', async () => {
+	for (const [event, name, project] of [
+		['newProject', 'project', null],
+		['newModel', 'model', 'p1'],
+	]) {
+		const { call, hooks } = server({ event, projectId: 'p1' });
+		await call('create');
+		assert.deepEqual([hooks()[0].event, hooks()[0].project_id], [name, project]);
+	}
+});
+
 async function receive(params, body, rows, { secret = 's3cret', age = 0 } = {}) {
 	const ctx = mockContext({ params, respond: () => rows });
 	ctx.staticData.secret = 's3cret';
@@ -113,4 +124,16 @@ test('models, issues and notifications are read by their id', async () => {
 
 	const note = await receive({ event: 'notification' }, { id: 7 }, { items: [{ id: 7 }] });
 	assert.deepEqual(note.items, [{ id: 7 }]);
+});
+
+test('a new model and a new project are read by their id', async () => {
+	const call = { event: 'model', id: 'a', projectId: 'p1' };
+	assert.deepEqual((await receive({ event: 'newModel' }, call, files)).items, files);
+	const pdf = [{ container_id: 'a', doc_type: 'pdf' }];
+	assert.equal((await receive({ event: 'newModel' }, call, pdf)).items, undefined);
+
+	const joined = { event: 'project', id: 'p2', projectId: 'p2' };
+	const projects = [{ project_id: 'p1' }, { project_id: 'p2', code: 'T2' }];
+	const { items } = await receive({ event: 'newProject' }, joined, projects);
+	assert.deepEqual(items, [projects[1]]);
 });
