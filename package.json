@@ -3,20 +3,44 @@
   "version": "0.1.0",
   "description": "n8n community nodes for Converge: IFC models, ISO 19650 documents, BCF issues, IDS and clash results",
   "license": "MIT",
-  "author": { "name": "bau-tech" },
-  "keywords": ["n8n-community-node-package", "n8n", "converge", "bim", "ifc", "bcf", "iso19650"],
-  "engines": { "node": ">=20.19" },
+  "author": {
+    "name": "Eugen Chladny"
+  },
+  "homepage": "https://github.com/bau-tech/n8n-nodes-converge#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bau-tech/n8n-nodes-converge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bau-tech/n8n-nodes-converge/issues"
+  },
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "converge",
+    "bim",
+    "ifc",
+    "bcf",
+    "iso19650"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
     "build": "n8n-node build",
     "lint": "n8n-node lint",
     "lint:fix": "n8n-node lint --fix",
     "test": "npm run build && node --test \"tests/*.test.js\""
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "n8n": {
     "n8nNodesApiVersion": 1,
     "strict": true,
-    "credentials": ["dist/credentials/ConvergeApi.credentials.js"],
+    "credentials": [
+      "dist/credentials/ConvergeApi.credentials.js"
+    ],
     "nodes": [
       "dist/nodes/Converge/Converge.node.js",
       "dist/nodes/Converge/ConvergeTrigger.node.js"
@@ -29,5 +53,7 @@
     "prettier": "3.8.3",
     "typescript": "5.9.3"
   },
-  "peerDependencies": { "n8n-workflow": "*" }
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
 }
