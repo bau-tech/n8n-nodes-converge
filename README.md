@@ -1,7 +1,22 @@
 # n8n-nodes-converge
 
 n8n nodes for [Converge](https://next.converge.ing) (the IFC-only app: `ifc-converge` + `ifc-hub`).
-They are not for converge.ing, which has a different API.
+They are not for converge.ing, which has a different API: use
+[`n8n-nodes-converge-speckle`](https://github.com/bau-tech/n8n-nodes-converge-speckle) for that.
+
+## Install
+
+The package is not on npm yet. On the machine that runs n8n (Node.js 20.19 or newer):
+
+```bash
+mkdir -p ~/n8n-custom-nodes && cd ~/n8n-custom-nodes
+git clone https://github.com/bau-tech/n8n-nodes-converge.git
+cd n8n-nodes-converge
+npm install
+npm run build
+```
+
+Set `N8N_CUSTOM_EXTENSIONS` to the full path of the `n8n-custom-nodes` folder and restart n8n.
 
 ## Set up
 
@@ -70,5 +85,4 @@ npm run lint
 npm test
 ```
 
-The n8n server loads this folder through `N8N_CUSTOM_EXTENSIONS`. After `npm run build`, restart
-n8n to pick up changes.
+After `npm run build`, restart n8n to pick up changes.
