@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-converge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "n8n community nodes for Converge: IFC models, ISO 19650 documents, BCF issues, IDS and clash results",
   "license": "MIT",
   "author": {
