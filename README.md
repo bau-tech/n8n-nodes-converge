@@ -52,9 +52,13 @@ The node can also be used as a tool by an n8n AI Agent. Some operations change p
 
 ## Converge Trigger
 
-Polls for: document changes (new, new version, status, sign-off), models that finished
-processing, issues created or updated, and new notifications. The first poll only records what
-exists. A new comment counts as an issue update.
+Starts as soon as Converge reports a change: documents (new, new version, status, sign-off), models
+that finished processing, issues created or updated, and new notifications. A new comment counts as
+an issue update.
+
+Publishing the workflow registers a webhook in Converge, and unpublishing removes it. Converge has
+to be able to reach your n8n webhook address, and only a server admin may use an address in a
+private network. Each call is signed, and the node checks the signature.
 
 **Drawing Changed** is the document event limited to generated drawings, by default only their
 PDFs. Deleted files are not reported.

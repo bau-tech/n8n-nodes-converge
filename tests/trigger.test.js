@@ -1,110 +1,116 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { createHmac } = require('node:crypto');
 
 const { mockContext } = require('./mock');
 const { ConvergeTrigger } = require('../dist/nodes/Converge/ConvergeTrigger.node');
 
-const poll = (ctx) => new ConvergeTrigger().poll.call(ctx);
+const node = new ConvergeTrigger();
+const URL = 'https://n8n.test/webhook/abc';
 
-const doc = (container_id, version_no, status, extra = {}) => ({
-	container_id,
-	version_no,
-	status,
-	doc_type: 'ifc',
-	model_status: 'ready',
-	...extra,
-});
-
-function documents(event, extra = {}) {
-	let rows = [];
+/** A Converge that keeps webhooks, with the context the hook methods see. */
+function server(params = { event: 'documentChanged', projectId: 'p1' }) {
+	let hooks = [];
 	const ctx = mockContext({
-		params: { event, projectId: 'p1', changes: ['new', 'newVersion', 'status'], ...extra },
-		respond: () => rows,
+		params,
+		respond: ({ method, url, body }) => {
+			if (method === 'POST') {
+				const hook = { ...body, webhook_id: `w${ctx.requests.length}`, secret: 's3cret' };
+				hooks.push(hook);
+				return hook;
+			}
+			if (method === 'DELETE') hooks = hooks.filter((h) => !url.endsWith(h.webhook_id));
+			return hooks;
+		},
 	});
-	return { ctx, set: (next) => (rows = next) };
+	ctx.getNodeWebhookUrl = () => URL;
+	const call = (name) => node.webhookMethods.default[name].call(ctx);
+	return { ctx, call, hooks: () => hooks, add: (hook) => hooks.push(hook) };
 }
 
-test('the first poll only takes stock', async () => {
-	const { ctx, set } = documents('documentChanged');
-	set([doc('a', 1, 'WIP')]);
-	assert.equal(await poll(ctx), null);
-	assert.equal(await poll(ctx), null);
-});
-
-test('new files, versions and status moves are reported once', async () => {
-	const { ctx, set } = documents('documentChanged');
-	set([doc('a', 1, 'WIP')]);
-	await poll(ctx);
-	set([doc('a', 2, 'Shared'), doc('b', 1, 'WIP')]);
-	const [out] = await poll(ctx);
+test('activating registers one webhook, deactivating removes it', async () => {
+	const { ctx, call, hooks, add } = server({ event: 'drawingChanged', projectId: 'p1' });
+	add({ webhook_id: 'old', url: URL, event: 'document', project_id: 'p1' });
+	assert.equal(await call('checkExists'), false);
+	await call('create');
 	assert.deepEqual(
-		out.map((i) => [i.json.container_id, i.json.changes]),
-		[
-			['a', ['newVersion', 'status']],
-			['b', ['new']],
-		],
+		hooks().map((h) => [h.event, h.project_id, h.url]),
+		[['document', 'p1', URL]],
 	);
-	assert.equal(await poll(ctx), null);
-});
-
-test('a version that falls back to the released one is not announced again', async () => {
-	const { ctx, set } = documents('documentChanged', { changes: ['new', 'newVersion'] });
-	set([doc('a', 2, 'WIP')]);
-	await poll(ctx);
-	for (const version of [1, 2]) {
-		set([doc('a', version, 'WIP')]);
-		assert.equal(await poll(ctx), null);
-	}
-});
-
-test('a model is reported when its parse finishes', async () => {
-	const { ctx, set } = documents('modelReady');
-	set([doc('a', 1, 'WIP', { model_status: 'parsing' })]);
-	await poll(ctx);
-	set([doc('a', 1, 'WIP')]);
-	const [out] = await poll(ctx);
-	assert.equal(out.length, 1);
-	assert.equal(await poll(ctx), null);
-});
-
-test('issues and notifications report only what is new', async () => {
-	let topics = [{ guid: 't1', creation_date: '2026-01-01' }];
-	const issues = mockContext({
-		params: { event: 'issueChanged', projectId: 'p1' },
-		respond: () => topics,
-	});
-	await poll(issues);
-	topics = [{ guid: 't1', creation_date: '2026-01-01', modified_date: '2026-02-01' }];
-	assert.equal((await poll(issues))[0][0].json.change, 'updated');
-
-	let items = [{ id: 5 }];
-	const notes = mockContext({ params: { event: 'notification' }, respond: () => ({ items }) });
-	await poll(notes);
-	items = [{ id: 7 }, { id: 6 }, { id: 5 }];
-	assert.deepEqual(
-		(await poll(notes))[0].map((i) => i.json.id),
-		[6, 7],
-	);
-});
-
-test('a manual test run shows an example without changing what was seen', async () => {
-	const { ctx, set } = documents('documentChanged');
-	ctx.mode = 'manual';
-	set([doc('a', 1, 'WIP')]);
-	const [out] = await poll(ctx);
-	assert.equal(out[0].json.container_id, 'a');
+	assert.equal(ctx.staticData.secret, 's3cret');
+	assert.equal(await call('checkExists'), true);
+	await call('delete');
+	assert.deepEqual(hooks(), []);
 	assert.deepEqual(ctx.staticData, {});
 });
 
-test('the drawing event leaves other files and, by default, the DXF out', async () => {
-	const { ctx, set } = documents('drawingChanged');
-	set([]);
-	await poll(ctx);
-	const drawing = (id, filename) => doc(id, 1, 'WIP', { doc_type: 'drawing', filename });
-	set([drawing('p', 'x.pdf'), drawing('d', 'x.dxf'), doc('m', 1, 'WIP', { filename: 'x.ifc' })]);
-	const [out] = await poll(ctx);
-	assert.deepEqual(
-		out.map((i) => i.json.container_id),
-		['p'],
-	);
+test('notifications are registered without a project', async () => {
+	const { call, hooks } = server({ event: 'notification' });
+	await call('create');
+	assert.equal(hooks()[0].project_id, null);
+});
+
+async function receive(params, body, rows, { secret = 's3cret', age = 0 } = {}) {
+	const ctx = mockContext({ params, respond: () => rows });
+	ctx.staticData.secret = 's3cret';
+	const rawBody = Buffer.from(JSON.stringify(body));
+	const timestamp = String(Math.floor(Date.now() / 1000) - age);
+	const signature = createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody);
+	ctx.getHeaderData = () => ({
+		'x-converge-timestamp': timestamp,
+		'x-converge-signature': `sha256=${signature.digest('hex')}`,
+	});
+	ctx.getRequestObject = () => ({ rawBody });
+	ctx.getBodyData = () => body;
+	const response = { status: (code) => ((ctx.status = code), response), send: () => response };
+	ctx.getResponseObject = () => response;
+	const result = await node.webhook.call(ctx);
+	return { ctx, result, items: result.workflowData?.[0].map((i) => i.json) };
+}
+
+const changed = {
+	event: 'document',
+	id: 'a',
+	projectId: 'p1',
+	changes: ['status'],
+	previousStatus: 'WIP',
+};
+const files = [{ container_id: 'a', doc_type: 'ifc', filename: 'a.ifc', status: 'Shared' }];
+const watch = { event: 'documentChanged', changes: ['status'] };
+
+test('a wrong or old signature starts nothing and reads nothing', async () => {
+	for (const bad of [{ secret: 'other' }, { age: 3600 }]) {
+		const { ctx, result } = await receive(watch, changed, files, bad);
+		assert.equal(ctx.status, 401);
+		assert.equal(result.workflowData, undefined);
+		assert.equal(ctx.requests.length, 0);
+	}
+});
+
+test('a document change starts the workflow with the file', async () => {
+	const { items } = await receive(watch, changed, files);
+	assert.deepEqual(items, [{ ...files[0], changes: ['status'], previousStatus: 'WIP' }]);
+});
+
+test('unwanted changes, hidden files and other kinds of file start nothing', async () => {
+	for (const [params, rows] of [
+		[{ ...watch, changes: ['new'] }, files],
+		[watch, []],
+		[{ ...watch, event: 'drawingChanged' }, files],
+	]) {
+		assert.equal((await receive(params, changed, rows)).items, undefined);
+	}
+});
+
+test('models, issues and notifications are read by their id', async () => {
+	const model = await receive({ event: 'modelReady' }, changed, files);
+	assert.deepEqual(model.items, files);
+
+	const issue = { event: 'issue', id: 't1', projectId: 'p1', change: 'created' };
+	const topic = await receive({ event: 'issueChanged' }, issue, { guid: 't1' });
+	assert.deepEqual(topic.items, [{ guid: 't1', change: 'created' }]);
+	assert.ok(topic.ctx.requests[0].url.endsWith('/bcf/3.0/projects/p1/topics/t1'));
+
+	const note = await receive({ event: 'notification' }, { id: 7 }, { items: [{ id: 7 }] });
+	assert.deepEqual(note.items, [{ id: 7 }]);
 });
